@@ -48,22 +48,20 @@
       font-weight: 600;
       font-size: 0.9rem;
     }
-    button:hover { border-color: var(--accent); }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
     button.primary {
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
       color: #111;
       border: none;
     }
-    button.ok {
-      border-color: var(--ok);
-      color: #6ee7b7;
-    }
+    button.ok { border-color: var(--ok); color: #6ee7b7; }
     button.active {
       border-color: var(--accent);
       background: rgba(245, 158, 11, 0.16);
       color: #fde68a;
     }
-    button.small { padding: 5px 10px; font-size: 0.82rem; }
+    button.small { padding: 6px 11px; font-size: 0.82rem; }
     button.danger { color: #fca5a5; }
     main {
       max-width: 1120px;
@@ -86,6 +84,8 @@
       color: var(--muted);
     }
     .sync-status { font-weight: 600; color: #fde68a; }
+    .sync-status.ok { color: #6ee7b7; }
+    .sync-status.err { color: #fca5a5; }
     .kpis {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
@@ -116,6 +116,21 @@
     }
     .family-head { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
     .family-head input { flex: 1; min-width: 180px; font-weight: 700; font-size: 1rem; }
+    .family-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .badge-ok { color: #6ee7b7; font-weight: 600; }
+    .badge-dirty { color: #fde68a; font-weight: 600; }
+    .badge-err { color: #fca5a5; font-weight: 600; }
     .row {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
@@ -164,7 +179,7 @@
     }
     .item-row {
       display: grid;
-      grid-template-columns: 28px 1fr 140px 36px;
+      grid-template-columns: 28px 1fr 150px 36px;
       gap: 8px;
       align-items: center;
       margin-bottom: 6px;
@@ -176,7 +191,7 @@
     .item-row input[type="text"] { width: 100%; }
     .add-bar {
       display: grid;
-      grid-template-columns: 1fr 180px 140px auto;
+      grid-template-columns: 1fr 190px 140px auto;
       gap: 8px;
       margin-top: 14px;
       padding-top: 14px;
@@ -187,6 +202,31 @@
       .add-bar { grid-template-columns: 1fr; }
     }
     .note { color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      max-width: 360px;
+      background: #064e3b;
+      color: #ecfdf5;
+      border: 1px solid var(--ok);
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.22s ease;
+      pointer-events: none;
+      z-index: 999;
+    }
+    .toast.err {
+      background: #450a0a;
+      color: #fef2f2;
+      border-color: var(--danger);
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
     #errBox {
       display: none;
       max-width: 1120px;
@@ -201,22 +241,23 @@
     }
     @media print {
       body { background: #fff; color: #111; }
-      .no-print, .tabs, .add-bar, .del-btn, .sync-bar { display: none !important; }
+      .no-print, .tabs, .add-bar, .del-btn, .sync-bar, .toast { display: none !important; }
       .panel, .kpi { background: #fff; border-color: #ccc; color: #111; }
       #step1 { display: none !important; }
       #step2 { display: block !important; }
-      .item-row { grid-template-columns: 20px 1fr 120px; }
+      .item-row { grid-template-columns: 20px 1fr 130px; }
       input { background: #fff; color: #111; border: none; border-bottom: 1px solid #ddd; border-radius: 0; padding: 2px 4px; }
     }
   </style>
 </head>
 <body>
   <div id="errBox"></div>
+  <div class="toast" id="toast"></div>
 
   <header>
     <div>
       <h1>Silvester-Raclette Planer</h1>
-      <div class="sub">1. Wünsche abfragen &nbsp;→&nbsp; 2. Finale Einkaufsliste bearbeiten</div>
+      <div class="sub">1. Wünsche, Käsesorten &amp; Getränke eintragen &amp; übertragen &nbsp;→&nbsp; 2. Finale Liste bearbeiten</div>
     </div>
     <div class="actions no-print">
       <button type="button" onclick="copyList()">Liste kopieren</button>
@@ -230,7 +271,7 @@
       <div>Cloud-Status (Google Sheet): <span class="sync-status" id="syncStatus">Bereit</span></div>
       <div class="actions">
         <button type="button" class="small" onclick="pullFromSheet()">Aus Sheet neu laden</button>
-        <button type="button" class="small ok" onclick="pushAllToSheet()">Alle im Sheet speichern</button>
+        <button type="button" class="small ok" id="pushAllBtn" onclick="pushAllToSheet()">Alle übertragen</button>
       </div>
     </div>
 
@@ -254,10 +295,10 @@
 
       <div class="row">
         <label>Kinder-Faktor
-          <input type="number" id="childFactor" step="0.1" min="0.3" max="1" value="0.6" onchange="saveAll()" />
+          <input type="number" id="childFactor" step="0.1" min="0.3" max="1" value="0.6" onchange="saveLocalOnly()" />
         </label>
         <label>Hunger-Modus
-          <select id="hungerMode" onchange="saveAll()">
+          <select id="hungerMode" onchange="saveLocalOnly()">
             <option value="0.85">Normal</option>
             <option value="1" selected>Silvester-Standard</option>
             <option value="1.2">Sehr hungrig / Mitternacht</option>
@@ -278,15 +319,16 @@
       <div id="editableList"></div>
 
       <div class="add-bar no-print">
-        <input type="text" id="newItemName" placeholder="Neuer Artikel (z. B. Baguette-Kräuterbutter)" />
+        <input type="text" id="newItemName" placeholder="Neuer Artikel (z. B. Eiswürfel)" />
         <select id="newItemCat">
           <option value="Käse & Vegan">Käse &amp; Vegan</option>
           <option value="Fleisch, Fisch & Veggie">Fleisch, Fisch &amp; Veggie</option>
           <option value="Gemüse & Pilze">Gemüse &amp; Pilze</option>
           <option value="Pfännchen-Specials">Pfännchen-Specials</option>
           <option value="Beilagen & Extras">Beilagen &amp; Extras</option>
+          <option value="Getränke">Getränke</option>
         </select>
-        <input type="text" id="newItemQty" placeholder="Menge (z. B. 2 Stück)" />
+        <input type="text" id="newItemQty" placeholder="Menge (z. B. 2 Sack)" />
         <button type="button" class="primary" onclick="addCustomItem()">+ Hinzufügen</button>
       </div>
 
@@ -296,6 +338,7 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbzElHEA_tkspLebGc-9I3m1p5vpUH9lQj_aB_2H8jEFYRxP9KNzWDq48jPZlW_jN_xsjg/exec";
+    const STORAGE_KEY = "silvester_raclette_v7";
 
     window.addEventListener("error", function (e) {
       const box = document.getElementById("errBox");
@@ -305,146 +348,68 @@
       }
     });
 
-    const STORAGE_KEY = "silvester_raclette_v5";
+    const CHEESE_OPTIONS = [
+      ["cheeseRaclette", "Raclette-Käse"],
+      ["cheeseGouda", "Gouda"],
+      ["cheeseBerg", "Bergkäse / Gruyère"],
+      ["cheeseTilsiter", "Tilsiter / Appenzeller"],
+      ["cheeseBrie", "Brie / Camembert"],
+      ["cheeseGoat", "Ziegenrolle / Feta"]
+    ];
 
-    const DEFAULT_FAMILIES = [
-      {
-        id: 1, name: "Honold Mainz", adults: 2, children: 2,
+    const DRINK_OPTIONS = [
+      ["drinkBeer", "Bier"],
+      ["drinkBeerZero", "Bier alkoholfrei"],
+      ["drinkWhiteWine", "Weißwein / Rosé"],
+      ["drinkRedWine", "Rotwein"],
+      ["drinkSekt", "Sekt / Prosecco"],
+      ["drinkSoft", "Softdrinks / Schorlen"],
+      ["drinkWater", "Wasser"],
+      ["drinkGluhwein", "Glühwein / Punsch"]
+    ];
+
+    function makeDefaultFamily(id, name, overrides) {
+      return Object.assign({
+        id, name, adults: 2, children: 2,
         cheeseFocus: 1, vegFocus: 1,
         vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
-        pizza: true, alpine: true, surfTurf: false, sweet: false, texMex: false,
-        favorites: "Bergkäse, Drillinge", notes: ""
-      },
-      {
-        id: 2, name: "Himmel Honold", adults: 2, children: 2,
-        cheeseFocus: 1.1, vegFocus: 1,
-        vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
-        pizza: false, alpine: true, surfTurf: true, sweet: true, texMex: false,
-        favorites: "Garnelen, Ziegenkäse", notes: ""
-      },
-      {
-        id: 3, name: "Ritter", adults: 2, children: 2,
-        cheeseFocus: 1, vegFocus: 1.2,
-        vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
-        pizza: true, alpine: false, surfTurf: false, sweet: true, texMex: true,
-        favorites: "Ananas, Halloumi", notes: ""
-      }
+        cheeseRaclette: true, cheeseGouda: true, cheeseBerg: false, cheeseTilsiter: false, cheeseBrie: false, cheeseGoat: false,
+        pizza: false, alpine: false, surfTurf: false, sweet: false, texMex: false,
+        drinkBeer: true, drinkBeerZero: false, drinkWhiteWine: true, drinkRedWine: false, drinkSekt: true,
+        drinkSoft: true, drinkWater: true, drinkGluhwein: false,
+        favorites: "", notes: "",
+        syncState: "idle", lastSynced: ""
+      }, overrides || {});
+    }
+
+    const DEFAULT_FAMILIES = [
+      makeDefaultFamily(1, "Honold Mainz", { cheeseBerg: true, pizza: true, alpine: true, favorites: "Bergkäse, Drillinge" }),
+      makeDefaultFamily(2, "Himmel Honold", { cheeseFocus: 1.1, cheeseGoat: true, alpine: true, surfTurf: true, sweet: true, drinkRedWine: true, favorites: "Garnelen, Ziegenkäse" }),
+      makeDefaultFamily(3, "Ritter", { vegFocus: 1.2, cheeseRaclette: false, cheeseGouda: true, pizza: true, sweet: true, texMex: true, drinkBeerZero: true, favorites: "Gouda, Ananas, Halloumi" })
     ];
 
     let state = loadState();
+    let toastTimer = null;
 
-    function setSyncStatus(msg) {
+    function showToast(msg, isError) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.toggle("err", !!isError);
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function setSyncStatus(msg, mode) {
       const el = document.getElementById("syncStatus");
-      if (el) el.textContent = msg;
+      if (!el) return;
+      el.textContent = msg;
+      el.className = "sync-status" + (mode ? " " + mode : "");
     }
 
-    async function syncFamilyToSheet(family) {
-      if (!API_URL) return;
-      await fetch(API_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({
-          name: family.name,
-          adults: Number(family.adults) || 0,
-          children: Number(family.children) || 0,
-          preferences: {
-            vegetarian: !!family.vegetarian,
-            vegan: !!family.vegan,
-            noPork: !!family.noPork,
-            noFish: !!family.noFish,
-            lactoseFree: !!family.lactoseFree,
-            pizza: !!family.pizza,
-            alpine: !!family.alpine,
-            surfTurf: !!family.surfTurf,
-            sweet: !!family.sweet,
-            texMex: !!family.texMex,
-            cheeseFocus: Number(family.cheeseFocus) || 1,
-            vegFocus: Number(family.vegFocus) || 1
-          },
-          favorites: family.favorites || "",
-          notes: family.notes || ""
-        })
-      });
-    }
-
-    async function saveOneFamily(id) {
-      const f = state.families.find(x => x.id === id);
-      if (!f) return;
-      setSyncStatus("Speichere " + f.name + " …");
-      try {
-        await syncFamilyToSheet(f);
-        setSyncStatus("Gesendet: " + f.name + " (bitte ggf. neu laden)");
-      } catch (e) {
-        setSyncStatus("Fehler beim Speichern");
-      }
-    }
-
-    async function pushAllToSheet() {
-      setSyncStatus("Speichere alle Familien …");
-      try {
-        for (const f of state.families) {
-          await syncFamilyToSheet(f);
-        }
-        setSyncStatus("Alle Familien ans Google Sheet gesendet");
-      } catch (e) {
-        setSyncStatus("Fehler beim Speichern");
-      }
-    }
-
-    async function pullFromSheet() {
-      if (!API_URL) return;
-      setSyncStatus("Lade aus Google Sheet …");
-      try {
-        const res = await fetch(API_URL, { method: "GET" });
-        const data = await res.json();
-        if (!data || !data.ok || !Array.isArray(data.entries)) {
-          setSyncStatus("Keine Daten im Sheet gefunden");
-          return;
-        }
-        if (data.entries.length === 0) {
-          setSyncStatus("Sheet ist noch leer – Standardwerte aktiv");
-          return;
-        }
-
-        // Bestehende Default-Familien mit Sheet-Daten aktualisieren / neue anhängen
-        const nextList = state.families.map(f => Object.assign({}, f));
-        for (const entry of data.entries) {
-          const prefs = entry.preferences || {};
-          const idx = nextList.findIndex(
-            f => String(f.name).trim().toLowerCase() === String(entry.name || "").trim().toLowerCase()
-          );
-          const merged = {
-            id: idx >= 0 ? nextList[idx].id : (nextList.reduce((m, x) => Math.max(m, x.id), 0) + 1),
-            name: entry.name || "Familie",
-            adults: Number(entry.adults) || 0,
-            children: Number(entry.children) || 0,
-            cheeseFocus: Number(prefs.cheeseFocus) || 1,
-            vegFocus: Number(prefs.vegFocus) || 1,
-            vegetarian: !!prefs.vegetarian,
-            vegan: !!prefs.vegan,
-            noPork: !!prefs.noPork,
-            noFish: !!prefs.noFish,
-            lactoseFree: !!prefs.lactoseFree,
-            pizza: !!prefs.pizza,
-            alpine: !!prefs.alpine,
-            surfTurf: !!prefs.surfTurf,
-            sweet: !!prefs.sweet,
-            texMex: !!prefs.texMex,
-            favorites: entry.favorites || "",
-            notes: entry.notes || ""
-          };
-          if (idx >= 0) nextList[idx] = merged;
-          else nextList.push(merged);
-        }
-
-        state.families = nextList;
-        saveAll();
-        render();
-        setSyncStatus("Synchronisiert (" + data.entries.length + " Einträge im Sheet)");
-      } catch (e) {
-        setSyncStatus("Laden fehlgeschlagen (Offline oder CORS)");
-      }
+    function formatTimeNow() {
+      return new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     }
 
     function loadState() {
@@ -464,13 +429,169 @@
       };
     }
 
-    function saveAll() {
+    function saveLocalOnly() {
       const cf = document.getElementById("childFactor");
       const hm = document.getElementById("hungerMode");
       if (cf) state.childFactor = parseFloat(cf.value) || 0.6;
       if (hm) state.hungerMode = parseFloat(hm.value) || 1;
       try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       renderKpis();
+    }
+
+    async function sendFamilyToSheet(family) {
+      if (!API_URL) throw new Error("Keine API-URL hinterlegt.");
+      const preferences = {
+        vegetarian: !!family.vegetarian,
+        vegan: !!family.vegan,
+        noPork: !!family.noPork,
+        noFish: !!family.noFish,
+        lactoseFree: !!family.lactoseFree,
+        pizza: !!family.pizza,
+        alpine: !!family.alpine,
+        surfTurf: !!family.surfTurf,
+        sweet: !!family.sweet,
+        texMex: !!family.texMex,
+        cheeseFocus: Number(family.cheeseFocus) || 1,
+        vegFocus: Number(family.vegFocus) || 1
+      };
+      for (const [k] of CHEESE_OPTIONS) preferences[k] = !!family[k];
+      for (const [k] of DRINK_OPTIONS) preferences[k] = !!family[k];
+
+      await fetch(API_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          name: family.name,
+          adults: Number(family.adults) || 0,
+          children: Number(family.children) || 0,
+          preferences,
+          favorites: family.favorites || "",
+          notes: family.notes || ""
+        })
+      });
+    }
+
+    async function saveAndTransmitFamily(id) {
+      const f = state.families.find(x => x.id === id);
+      if (!f) return;
+      saveLocalOnly();
+
+      f.syncState = "sending";
+      renderFamilies();
+      setSyncStatus("Übertrage „" + f.name + "“ …", "");
+
+      try {
+        await sendFamilyToSheet(f);
+        const now = formatTimeNow();
+        f.syncState = "ok";
+        f.lastSynced = now;
+        saveLocalOnly();
+        renderFamilies();
+        setSyncStatus("Übertragen: „" + f.name + "“ um " + now, "ok");
+        showToast("Daten für „" + f.name + "“ wurden übertragen!", false);
+      } catch (e) {
+        f.syncState = "err";
+        saveLocalOnly();
+        renderFamilies();
+        setSyncStatus("Übertragung für „" + f.name + "“ fehlgeschlagen", "err");
+        showToast("Übertragung für „" + f.name + "“ fehlgeschlagen.", true);
+      }
+    }
+
+    async function pushAllToSheet() {
+      saveLocalOnly();
+      const btn = document.getElementById("pushAllBtn");
+      if (btn) btn.disabled = true;
+      setSyncStatus("Übertrage alle Familien …", "");
+
+      let okCount = 0;
+      for (const f of state.families) {
+        f.syncState = "sending";
+        renderFamilies();
+        try {
+          await sendFamilyToSheet(f);
+          f.syncState = "ok";
+          f.lastSynced = formatTimeNow();
+          okCount++;
+        } catch (e) {
+          f.syncState = "err";
+        }
+      }
+
+      saveLocalOnly();
+      renderFamilies();
+      if (btn) btn.disabled = false;
+
+      if (okCount === state.families.length) {
+        const msg = "Alle " + okCount + " Familien wurden übertragen (" + formatTimeNow() + ").";
+        setSyncStatus(msg, "ok");
+        showToast(msg, false);
+      } else {
+        const msg = okCount + " von " + state.families.length + " Familien übertragen.";
+        setSyncStatus(msg, "err");
+        showToast(msg, true);
+      }
+    }
+
+    async function pullFromSheet() {
+      if (!API_URL) return;
+      setSyncStatus("Lade Stand aus Google Sheet …", "");
+      try {
+        const res = await fetch(API_URL, { method: "GET" });
+        const data = await res.json();
+        if (!data || !data.ok || !Array.isArray(data.entries)) {
+          setSyncStatus("Keine Daten im Sheet gefunden", "");
+          return;
+        }
+        if (data.entries.length === 0) {
+          setSyncStatus("Sheet ist noch leer – Standardwerte aktiv", "");
+          return;
+        }
+
+        const nextList = state.families.map(f => Object.assign({}, f));
+        for (const entry of data.entries) {
+          const prefs = entry.preferences || {};
+          const idx = nextList.findIndex(
+            f => String(f.name).trim().toLowerCase() === String(entry.name || "").trim().toLowerCase()
+          );
+          const base = idx >= 0 ? nextList[idx] : makeDefaultFamily(nextList.reduce((m, x) => Math.max(m, x.id), 0) + 1, entry.name || "Familie");
+          const merged = Object.assign({}, base, {
+            name: entry.name || base.name,
+            adults: Number(entry.adults) || 0,
+            children: Number(entry.children) || 0,
+            cheeseFocus: Number(prefs.cheeseFocus) || 1,
+            vegFocus: Number(prefs.vegFocus) || 1,
+            vegetarian: !!prefs.vegetarian,
+            vegan: !!prefs.vegan,
+            noPork: !!prefs.noPork,
+            noFish: !!prefs.noFish,
+            lactoseFree: !!prefs.lactoseFree,
+            pizza: !!prefs.pizza,
+            alpine: !!prefs.alpine,
+            surfTurf: !!prefs.surfTurf,
+            sweet: !!prefs.sweet,
+            texMex: !!prefs.texMex,
+            favorites: entry.favorites || "",
+            notes: entry.notes || "",
+            syncState: "ok",
+            lastSynced: "aus Sheet"
+          });
+          for (const [k] of CHEESE_OPTIONS) if (k in prefs) merged[k] = !!prefs[k];
+          for (const [k] of DRINK_OPTIONS) if (k in prefs) merged[k] = !!prefs[k];
+
+          if (idx >= 0) nextList[idx] = merged;
+          else nextList.push(merged);
+        }
+
+        state.families = nextList;
+        saveLocalOnly();
+        render();
+        setSyncStatus("Geladen: " + data.entries.length + " Einträge aus Sheet", "ok");
+        showToast("Stand aus Google Sheet geladen.", false);
+      } catch (e) {
+        setSyncStatus("Laden fehlgeschlagen (Offline/CORS)", "err");
+      }
     }
 
     function resetDefaults() {
@@ -482,8 +603,10 @@
         nextItemId: 1
       };
       regenerateList(false);
+      saveLocalOnly();
       render();
       showStep(1);
+      showToast("Standardwerte geladen (noch nicht übertragen).", false);
     }
 
     function showStep(n) {
@@ -502,29 +625,31 @@
 
     function addFamily() {
       const nextId = state.families.reduce((m, f) => Math.max(m, f.id), 0) + 1;
-      state.families.push({
-        id: nextId, name: "Familie " + nextId, adults: 2, children: 1,
-        cheeseFocus: 1, vegFocus: 1,
-        vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
-        pizza: false, alpine: true, surfTurf: false, sweet: false, texMex: false,
-        favorites: "", notes: ""
-      });
-      saveAll();
+      state.families.push(makeDefaultFamily(nextId, "Familie " + nextId, { adults: 2, children: 1, syncState: "dirty" }));
+      saveLocalOnly();
       renderFamilies();
     }
 
     function removeFamily(id) {
       if (state.families.length <= 1) return;
       state.families = state.families.filter(f => f.id !== id);
-      saveAll();
+      saveLocalOnly();
       renderFamilies();
     }
 
-    function updateFamily(id, key, val) {
+    function updateFamily(id, key, val, markDirty) {
       const f = state.families.find(x => x.id === id);
       if (!f) return;
       f[key] = val;
-      saveAll();
+      if (markDirty) f.syncState = "dirty";
+      saveLocalOnly();
+      if (markDirty) {
+        const badge = document.getElementById("badge-" + id);
+        if (badge) {
+          badge.className = "badge-dirty";
+          badge.textContent = "Geändert – noch nicht übertragen";
+        }
+      }
     }
 
     function fmtG(g) {
@@ -539,9 +664,17 @@
       const cf = Number(state.childFactor) || 0.6;
       const hm = Number(state.hungerMode) || 1;
       let adults = 0, children = 0, eff = 0;
-      let cheeseG = 0, veganCheeseG = 0, meatG = 0, fishG = 0, vegProtG = 0, vegG = 0, potG = 0;
+      let cheeseTotal = 0, veganCheeseG = 0, meatG = 0, fishG = 0, vegProtG = 0, vegG = 0, potG = 0;
       let porkActive = false, vegCount = 0, veganCount = 0, noFishCount = 0, lfCount = 0;
       let wantsPizza = 0, wantsAlpine = 0, wantsSurf = 0, wantsSweet = 0, wantsTex = 0;
+
+      const cheeseMap = {};
+      for (const [k] of CHEESE_OPTIONS) cheeseMap[k] = 0;
+
+      const drinkAdults = {};
+      const drinkAll = {};
+      for (const [k] of DRINK_OPTIONS) { drinkAdults[k] = 0; drinkAll[k] = 0; }
+
       const notes = [];
 
       for (const f of state.families) {
@@ -555,7 +688,13 @@
           veganCheeseG += p * 260 * (Number(f.cheeseFocus) || 1);
           vegProtG += p * 140;
         } else {
-          cheeseG += p * 285 * (Number(f.cheeseFocus) || 1);
+          const famCheese = p * 285 * (Number(f.cheeseFocus) || 1);
+          cheeseTotal += famCheese;
+          const chosenCheese = CHEESE_OPTIONS.map(([k]) => k).filter(k => f[k]);
+          const fallbackCheese = chosenCheese.length ? chosenCheese : ["cheeseRaclette"];
+          const perSort = famCheese / fallbackCheese.length;
+          for (const k of fallbackCheese) cheeseMap[k] += perSort;
+
           if (f.vegetarian) {
             vegCount += a + c;
             vegProtG += p * 120;
@@ -565,6 +704,13 @@
             fishG += f.noFish ? 0 : p * 155 * (1 - shareMeat);
             vegProtG += p * 35;
             if (!f.noPork) porkActive = true;
+          }
+        }
+
+        for (const [k] of DRINK_OPTIONS) {
+          if (f[k]) {
+            drinkAdults[k] += a;
+            drinkAll[k] += a + c;
           }
         }
 
@@ -586,9 +732,10 @@
       const totalPeople = adults + children;
       const devices = Math.max(1, Math.ceil(totalPeople / 6));
       return {
-        totalPeople, adults, children, eff, cheeseG, veganCheeseG, meatG, fishG, vegProtG, vegG, potG,
-        porkActive, vegCount, veganCount, noFishCount, lfCount,
-        wantsPizza, wantsAlpine, wantsSurf, wantsSweet, wantsTex, devices, notes
+        totalPeople, adults, children, eff, cheeseTotal, cheeseMap, veganCheeseG,
+        meatG, fishG, vegProtG, vegG, potG, porkActive, vegCount, veganCount,
+        noFishCount, lfCount, wantsPizza, wantsAlpine, wantsSurf, wantsSweet, wantsTex,
+        drinkAdults, drinkAll, devices, notes
       };
     }
 
@@ -601,16 +748,10 @@
       let id = 1;
       const push = (cat, name, qty) => items.push({ id: id++, cat, name, qty, done: false });
 
-      if (s.cheeseG > 10) {
-        push("Käse & Vegan", "Raclette-Käse (Natur / Pfeffer / Kräuter)", fmtG(s.cheeseG * 0.56));
-        push("Käse & Vegan", "Bergkäse / Gruyère", fmtG(s.cheeseG * 0.18));
-        push("Käse & Vegan", "Tilsiter / Appenzeller", fmtG(s.cheeseG * 0.12));
-        push("Käse & Vegan", "Brie / Camembert", fmtG(s.cheeseG * 0.08));
-        push("Käse & Vegan", "Ziegenrolle / Feta", fmtG(s.cheeseG * 0.06));
+      for (const [k, label] of CHEESE_OPTIONS) {
+        if (s.cheeseMap[k] > 10) push("Käse & Vegan", label, fmtG(s.cheeseMap[k]));
       }
-      if (s.veganCheeseG > 10) {
-        push("Käse & Vegan", "Veganer Raclette- / Schmelzkäse", fmtG(s.veganCheeseG));
-      }
+      if (s.veganCheeseG > 10) push("Käse & Vegan", "Veganer Raclette- / Schmelzkäse", fmtG(s.veganCheeseG));
 
       if (s.meatG > 10) {
         push("Fleisch, Fisch & Veggie", "Rinderfilet / Hüftsteak (Streifen)", fmtG(s.meatG * 0.42));
@@ -642,9 +783,43 @@
       push("Beilagen & Extras", "Cornichons & Silberzwiebeln", Math.max(2, Math.ceil(s.totalPeople / 5)) + " Gläser");
       push("Beilagen & Extras", "Dips (Kräuterquark, Sour Cream, Aioli)", Math.max(3, Math.ceil(s.totalPeople / 3)) + " Schalen");
 
+      // Getränke (Silvester-Abend-Richtwerte)
+      if (s.drinkAdults.drinkBeer > 0) {
+        const bottles = Math.max(6, Math.ceil(s.drinkAdults.drinkBeer * 3));
+        push("Getränke", "Bier (0,5 l / 0,33 l Flaschen)", bottles + " Flaschen");
+      }
+      if (s.drinkAdults.drinkBeerZero > 0) {
+        const bottles = Math.max(4, Math.ceil(s.drinkAdults.drinkBeerZero * 2));
+        push("Getränke", "Bier alkoholfrei", bottles + " Flaschen");
+      }
+      if (s.drinkAdults.drinkWhiteWine > 0) {
+        const bottles = Math.max(1, Math.ceil(s.drinkAdults.drinkWhiteWine * 0.5));
+        push("Getränke", "Weißwein / Rosé (0,75 l)", bottles + " Flaschen");
+      }
+      if (s.drinkAdults.drinkRedWine > 0) {
+        const bottles = Math.max(1, Math.ceil(s.drinkAdults.drinkRedWine * 0.5));
+        push("Getränke", "Rotwein (0,75 l)", bottles + " Flaschen");
+      }
+      if (s.drinkAdults.drinkSekt > 0) {
+        const bottles = Math.max(1, Math.ceil(s.drinkAdults.drinkSekt * 0.4));
+        push("Getränke", "Sekt / Prosecco (Anstoßen, 0,75 l)", bottles + " Flaschen");
+      }
+      if (s.drinkAll.drinkSoft > 0) {
+        const liters = Math.max(2, Math.ceil(s.drinkAll.drinkSoft * 0.6));
+        push("Getränke", "Softdrinks / Apfelschorle", liters + " Liter");
+      }
+      if (s.drinkAll.drinkWater > 0) {
+        const liters = Math.max(3, Math.ceil(s.drinkAll.drinkWater * 0.75));
+        push("Getränke", "Wasser (still & sprudel)", liters + " Liter");
+      }
+      if (s.drinkAll.drinkGluhwein > 0) {
+        const bottles = Math.max(1, Math.ceil(s.drinkAll.drinkGluhwein * 0.25));
+        push("Getränke", "Glühwein / Kinderpunsch (1 l)", bottles + " Flaschen");
+      }
+
       state.items = items;
       state.nextItemId = id;
-      saveAll();
+      saveLocalOnly();
       renderEditableList();
     }
 
@@ -652,13 +827,13 @@
       const it = state.items.find(x => x.id === id);
       if (!it) return;
       it[key] = val;
-      saveAll();
+      saveLocalOnly();
       if (key === "done") renderEditableList();
     }
 
     function deleteItem(id) {
       state.items = state.items.filter(x => x.id !== id);
-      saveAll();
+      saveLocalOnly();
       renderEditableList();
     }
 
@@ -677,7 +852,7 @@
       });
       nameEl.value = "";
       qtyEl.value = "";
-      saveAll();
+      saveLocalOnly();
       renderEditableList();
     }
 
@@ -685,10 +860,18 @@
       const s = getSummary();
       document.getElementById("kpis").innerHTML = `
         <div class="kpi"><div class="label">Personen</div><div class="val">${s.totalPeople} (${s.adults}E/${s.children}K)</div></div>
-        <div class="kpi"><div class="label">Käse gesamt</div><div class="val">${fmtG(s.cheeseG + s.veganCheeseG)}</div></div>
+        <div class="kpi"><div class="label">Käse gesamt</div><div class="val">${fmtG(s.cheeseTotal + s.veganCheeseG)}</div></div>
         <div class="kpi"><div class="label">Fleisch &amp; Fisch</div><div class="val">${fmtG(s.meatG + s.fishG)}</div></div>
         <div class="kpi"><div class="label">Geräte</div><div class="val">${s.devices}×</div></div>
       `;
+    }
+
+    function familyBadgeHtml(f) {
+      if (f.syncState === "sending") return `<span class="badge-dirty" id="badge-${f.id}">Wird übertragen …</span>`;
+      if (f.syncState === "ok") return `<span class="badge-ok" id="badge-${f.id}">Übertragen (${esc(f.lastSynced || "OK")})</span>`;
+      if (f.syncState === "err") return `<span class="badge-err" id="badge-${f.id}">Fehler bei Übertragung</span>`;
+      if (f.syncState === "dirty") return `<span class="badge-dirty" id="badge-${f.id}">Geändert – noch nicht übertragen</span>`;
+      return `<span id="badge-${f.id}">Noch nicht übertragen</span>`;
     }
 
     function renderFamilies() {
@@ -697,22 +880,21 @@
       document.getElementById("families").innerHTML = state.families.map(f => `
         <div class="family-card">
           <div class="family-head">
-            <input type="text" value="${esc(f.name)}" oninput="updateFamily(${f.id},'name',this.value)" />
-            <button type="button" class="ok small" onclick="saveOneFamily(${f.id})">Im Sheet speichern</button>
+            <input type="text" value="${esc(f.name)}" oninput="updateFamily(${f.id},'name',this.value,true)" />
             ${state.families.length > 1 ? `<button type="button" class="danger small" onclick="removeFamily(${f.id})">✕</button>` : ""}
           </div>
           <div class="row">
-            <label>Erwachsene <input type="number" min="0" value="${f.adults}" oninput="updateFamily(${f.id},'adults',this.value)" /></label>
-            <label>Kinder <input type="number" min="0" value="${f.children}" oninput="updateFamily(${f.id},'children',this.value)" /></label>
+            <label>Erwachsene <input type="number" min="0" value="${f.adults}" oninput="updateFamily(${f.id},'adults',this.value,true)" /></label>
+            <label>Kinder <input type="number" min="0" value="${f.children}" oninput="updateFamily(${f.id},'children',this.value,true)" /></label>
             <label>Käse-Fokus
-              <select onchange="updateFamily(${f.id},'cheeseFocus',this.value)">
+              <select onchange="updateFamily(${f.id},'cheeseFocus',this.value,true)">
                 <option value="0.8" ${f.cheeseFocus == 0.8 ? "selected" : ""}>Etwas weniger</option>
                 <option value="1" ${f.cheeseFocus == 1 ? "selected" : ""}>Normal</option>
                 <option value="1.25" ${f.cheeseFocus == 1.25 ? "selected" : ""}>Mehr Käse</option>
               </select>
             </label>
             <label>Gemüse-Fokus
-              <select onchange="updateFamily(${f.id},'vegFocus',this.value)">
+              <select onchange="updateFamily(${f.id},'vegFocus',this.value,true)">
                 <option value="0.8" ${f.vegFocus == 0.8 ? "selected" : ""}>Etwas weniger</option>
                 <option value="1" ${f.vegFocus == 1 ? "selected" : ""}>Normal</option>
                 <option value="1.25" ${f.vegFocus == 1.25 ? "selected" : ""}>Viel Gemüse</option>
@@ -721,23 +903,41 @@
           </div>
           <div class="group-title">Ernährung</div>
           <div class="checks">
-            <label><input type="checkbox" ${f.vegetarian ? "checked" : ""} onchange="updateFamily(${f.id},'vegetarian',this.checked)" /> Vegetarisch</label>
-            <label><input type="checkbox" ${f.vegan ? "checked" : ""} onchange="updateFamily(${f.id},'vegan',this.checked)" /> Vegan</label>
-            <label><input type="checkbox" ${f.noPork ? "checked" : ""} onchange="updateFamily(${f.id},'noPork',this.checked)" /> Kein Schwein</label>
-            <label><input type="checkbox" ${f.noFish ? "checked" : ""} onchange="updateFamily(${f.id},'noFish',this.checked)" /> Kein Fisch</label>
-            <label><input type="checkbox" ${f.lactoseFree ? "checked" : ""} onchange="updateFamily(${f.id},'lactoseFree',this.checked)" /> Laktosefrei</label>
+            <label><input type="checkbox" ${f.vegetarian ? "checked" : ""} onchange="updateFamily(${f.id},'vegetarian',this.checked,true)" /> Vegetarisch</label>
+            <label><input type="checkbox" ${f.vegan ? "checked" : ""} onchange="updateFamily(${f.id},'vegan',this.checked,true)" /> Vegan</label>
+            <label><input type="checkbox" ${f.noPork ? "checked" : ""} onchange="updateFamily(${f.id},'noPork',this.checked,true)" /> Kein Schwein</label>
+            <label><input type="checkbox" ${f.noFish ? "checked" : ""} onchange="updateFamily(${f.id},'noFish',this.checked,true)" /> Kein Fisch</label>
+            <label><input type="checkbox" ${f.lactoseFree ? "checked" : ""} onchange="updateFamily(${f.id},'lactoseFree',this.checked,true)" /> Laktosefrei</label>
           </div>
-          <div class="group-title">Pfännchen-Wünsche (Abfrage)</div>
+          <div class="group-title">Käse-Sorten (z. B. nur Gouda ankreuzen)</div>
           <div class="checks">
-            <label><input type="checkbox" ${f.pizza ? "checked" : ""} onchange="updateFamily(${f.id},'pizza',this.checked)" /> Pizza-Pfännchen</label>
-            <label><input type="checkbox" ${f.alpine ? "checked" : ""} onchange="updateFamily(${f.id},'alpine',this.checked)" /> Alpen-Klassiker</label>
-            <label><input type="checkbox" ${f.surfTurf ? "checked" : ""} onchange="updateFamily(${f.id},'surfTurf',this.checked)" /> Surf &amp; Turf</label>
-            <label><input type="checkbox" ${f.sweet ? "checked" : ""} onchange="updateFamily(${f.id},'sweet',this.checked)" /> Süß-Herzhaft</label>
-            <label><input type="checkbox" ${f.texMex ? "checked" : ""} onchange="updateFamily(${f.id},'texMex',this.checked)" /> Tex-Mex / Nachos</label>
+            ${CHEESE_OPTIONS.map(([k, lbl]) => `
+              <label><input type="checkbox" ${f[k] ? "checked" : ""} onchange="updateFamily(${f.id},'${k}',this.checked,true)" /> ${esc(lbl)}</label>
+            `).join("")}
+          </div>
+          <div class="group-title">Pfännchen-Wünsche</div>
+          <div class="checks">
+            <label><input type="checkbox" ${f.pizza ? "checked" : ""} onchange="updateFamily(${f.id},'pizza',this.checked,true)" /> Pizza-Pfännchen</label>
+            <label><input type="checkbox" ${f.alpine ? "checked" : ""} onchange="updateFamily(${f.id},'alpine',this.checked,true)" /> Alpen-Klassiker</label>
+            <label><input type="checkbox" ${f.surfTurf ? "checked" : ""} onchange="updateFamily(${f.id},'surfTurf',this.checked,true)" /> Surf &amp; Turf</label>
+            <label><input type="checkbox" ${f.sweet ? "checked" : ""} onchange="updateFamily(${f.id},'sweet',this.checked,true)" /> Süß-Herzhaft</label>
+            <label><input type="checkbox" ${f.texMex ? "checked" : ""} onchange="updateFamily(${f.id},'texMex',this.checked,true)" /> Tex-Mex / Nachos</label>
+          </div>
+          <div class="group-title">Getränke-Wünsche</div>
+          <div class="checks">
+            ${DRINK_OPTIONS.map(([k, lbl]) => `
+              <label><input type="checkbox" ${f[k] ? "checked" : ""} onchange="updateFamily(${f.id},'${k}',this.checked,true)" /> ${esc(lbl)}</label>
+            `).join("")}
           </div>
           <div class="row">
-            <label>Lieblingszutaten <input type="text" value="${esc(f.favorites)}" oninput="updateFamily(${f.id},'favorites',this.value)" /></label>
-            <label>Allergien / Hinweise <input type="text" value="${esc(f.notes)}" oninput="updateFamily(${f.id},'notes',this.value)" /></label>
+            <label>Lieblingszutaten <input type="text" value="${esc(f.favorites)}" oninput="updateFamily(${f.id},'favorites',this.value,true)" /></label>
+            <label>Allergien / Hinweise <input type="text" value="${esc(f.notes)}" oninput="updateFamily(${f.id},'notes',this.value,true)" /></label>
+          </div>
+          <div class="family-footer">
+            <div>${familyBadgeHtml(f)}</div>
+            <button type="button" class="ok small" ${f.syncState === "sending" ? "disabled" : ""} onclick="saveAndTransmitFamily(${f.id})">
+              ${f.syncState === "sending" ? "Übertrage …" : "Speichern & übertragen"}
+            </button>
           </div>
         </div>
       `).join("");
@@ -795,7 +995,7 @@
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(lines.join("\n")).catch(function () {});
       }
-      alert("Liste kopiert.");
+      showToast("Einkaufsliste kopiert.", false);
     }
 
     render();
