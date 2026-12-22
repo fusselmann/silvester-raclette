@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silvester-Raclette Planer – Abfrage & Einkaufsliste</title>
+  <style>
+    :root {
+      --bg: #111317;
+      --card: #191d24;
+      --card-2: #202630;
+      --text: #f3f5f8;
+      --muted: #9aa4b2;
+      --accent: #f59e0b;
+      --accent-2: #ea580c;
+      --border: #2c3442;
+      --ok: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #111317;
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h1 { margin: 0; font-size: 1.65rem; }
+    .sub { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .actions, .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #111;
+      border: none;
+    }
+    button.active {
+      border-color: var(--accent);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+    }
+    button.small { padding: 5px 9px; font-size: 0.8rem; }
+    button.danger { color: #fca5a5; }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 8px 20px 48px;
+      display: grid;
+      gap: 18px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 16px;
+    }
+    .kpi .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .kpi .val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 1.15rem; }
+    .hidden { display: none !important; }
+    .family-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .family-head { display: flex; gap: 8px; margin-bottom: 10px; }
+    .family-head input { flex: 1; font-weight: 700; font-size: 1rem; }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+    input, select {
+      background: #0d0f13;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 0.92rem;
+    }
+    .group-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      margin: 10px 0 6px;
+    }
+    .checks { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 8px; }
+    .checks label {
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .cat-block { margin-bottom: 18px; }
+    .cat-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      margin-bottom: 8px;
+    }
+    .cat-title {
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .item-row {
+      display: grid;
+      grid-template-columns: 28px 1fr 140px 36px;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .item-row.done input[type="text"] {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+    .item-row input[type="text"] { width: 100%; }
+    .add-bar {
+      display: grid;
+      grid-template-columns: 1fr 180px 140px auto;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 700px) {
+      .item-row { grid-template-columns: 24px 1fr 95px 34px; }
+      .add-bar { grid-template-columns: 1fr; }
+    }
+    .note { color: var(--muted); font-size: 0.85rem; margin-top: 10px; }
+    #errBox {
+      display: none;
+      max-width: 1120px;
+      margin: 12px auto;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #450a0a;
+      color: #fecaca;
+      border: 1px solid #f87171;
+      font-family: monospace;
+      white-space: pre-wrap;
+    }
+    @media print {
+      body { background: #fff; color: #111; }
+      .no-print, .tabs, .add-bar, .del-btn { display: none !important; }
+      .panel, .kpi { background: #fff; border-color: #ccc; color: #111; }
+      #step1 { display: none !important; }
+      #step2 { display: block !important; }
+      .item-row { grid-template-columns: 20px 1fr 120px; }
+      input { background: #fff; color: #111; border: none; border-bottom: 1px solid #ddd; border-radius: 0; padding: 2px 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="errBox"></div>
+
+  <header>
+    <div>
+      <h1>Silvester-Raclette Planer</h1>
+      <div class="sub">1. Wünsche abfragen &nbsp;→&nbsp; 2. Finale Einkaufsliste bearbeiten</div>
+    </div>
+    <div class="actions no-print">
+      <button type="button" onclick="copyList()">Liste kopieren</button>
+      <button type="button" onclick="window.print()">Drucken / PDF</button>
+      <button type="button" onclick="resetDefaults()">Standard laden</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis" id="kpis"></section>
+
+    <div class="tabs no-print">
+      <button type="button" id="tab1" class="active" onclick="showStep(1)">1. Abfrage &amp; Wünsche</button>
+      <button type="button" id="tab2" onclick="showStep(2)">2. Finale Einkaufsliste (bearbeitbar)</button>
+    </div>
+
+    <section class="panel" id="step1">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <h2 style="margin:0;">Familien-Abfrage</h2>
+        <div class="actions">
+          <button type="button" onclick="addFamily()">+ Familie</button>
+          <button type="button" class="primary" onclick="generateAndOpen()">Liste aus Abfrage berechnen →</button>
+        </div>
+      </div>
+
+      <div id="families"></div>
+
+      <div class="row">
+        <label>Kinder-Faktor
+          <input type="number" id="childFactor" step="0.1" min="0.3" max="1" value="0.6" onchange="saveAll()" />
+        </label>
+        <label>Hunger-Modus
+          <select id="hungerMode" onchange="saveAll()">
+            <option value="0.85">Normal</option>
+            <option value="1" selected>Silvester-Standard</option>
+            <option value="1.2">Sehr hungrig / Mitternacht</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="step2">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;" class="no-print">
+        <h2 style="margin:0;">Finale Einkaufsliste (frei bearbeitbar)</h2>
+        <div class="actions">
+          <button type="button" onclick="regenerateList()">Neu aus Abfrage berechnen</button>
+          <button type="button" class="primary" onclick="showStep(1)">← Zurück zur Abfrage</button>
+        </div>
+      </div>
+
+      <div id="editableList"></div>
+
+      <div class="add-bar no-print">
+        <input type="text" id="newItemName" placeholder="Neuer Artikel (z. B. Baguette-Kräuterbutter)" />
+        <select id="newItemCat">
+          <option value="Käse & Vegan">Käse &amp; Vegan</option>
+          <option value="Fleisch, Fisch & Veggie">Fleisch, Fisch &amp; Veggie</option>
+          <option value="Gemüse & Pilze">Gemüse &amp; Pilze</option>
+          <option value="Pfännchen-Specials">Pfännchen-Specials</option>
+          <option value="Beilagen & Extras">Beilagen &amp; Extras</option>
+        </select>
+        <input type="text" id="newItemQty" placeholder="Menge (z. B. 2 Stück)" />
+        <button type="button" class="primary" onclick="addCustomItem()">+ Hinzufügen</button>
+      </div>
+
+      <div id="specialNotes" class="note"></div>
+    </section>
+  </main>
+
+  <script>
+    window.addEventListener("error", function (e) {
+      const box = document.getElementById("errBox");
+      if (box) {
+        box.style.display = "block";
+        box.textContent = "JS-Fehler: " + (e.message || e.error || "unbekannt");
+      }
+    });
+
+    const STORAGE_KEY = "silvester_raclette_v4";
+
+    const DEFAULT_FAMILIES = [
+      {
+        id: 1, name: "Honold Mainz", adults: 2, children: 2,
+        cheeseFocus: 1, vegFocus: 1,
+        vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
+        pizza: true, alpine: true, surfTurf: false, sweet: false, texMex: false,
+        favorites: "Bergkäse, Drillinge", notes: ""
+      },
+      {
+        id: 2, name: "Himmel Honold", adults: 2, children: 2,
+        cheeseFocus: 1.1, vegFocus: 1,
+        vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
+        pizza: false, alpine: true, surfTurf: true, sweet: true, texMex: false,
+        favorites: "Garnelen, Ziegenkäse", notes: ""
+      },
+      {
+        id: 3, name: "Ritter", adults: 2, children: 2,
+        cheeseFocus: 1, vegFocus: 1.2,
+        vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
+        pizza: true, alpine: false, surfTurf: false, sweet: true, texMex: true,
+        favorites: "Ananas, Halloumi", notes: ""
+      }
+    ];
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.families) && parsed.families.length) return parsed;
+        }
+      } catch (e) {}
+      return {
+        families: DEFAULT_FAMILIES.map(f => Object.assign({}, f)),
+        childFactor: 0.6,
+        hungerMode: 1,
+        items: [],
+        nextItemId: 1
+      };
+    }
+
+    function saveAll() {
+      const cf = document.getElementById("childFactor");
+      const hm = document.getElementById("hungerMode");
+      if (cf) state.childFactor = parseFloat(cf.value) || 0.6;
+      if (hm) state.hungerMode = parseFloat(hm.value) || 1;
+      try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      renderKpis();
+    }
+
+    function resetDefaults() {
+      state = {
+        families: DEFAULT_FAMILIES.map(f => Object.assign({}, f)),
+        childFactor: 0.6,
+        hungerMode: 1,
+        items: [],
+        nextItemId: 1
+      };
+      regenerateList(false);
+      render();
+      showStep(1);
+    }
+
+    function showStep(n) {
+      document.getElementById("step1").classList.toggle("hidden", n !== 1);
+      document.getElementById("step2").classList.toggle("hidden", n !== 2);
+      document.getElementById("tab1").classList.toggle("active", n === 1);
+      document.getElementById("tab2").classList.toggle("active", n === 2);
+      if (n === 2 && state.items.length === 0) regenerateList(false);
+      if (n === 2) renderEditableList();
+    }
+
+    function generateAndOpen() {
+      regenerateList(false);
+      showStep(2);
+    }
+
+    function addFamily() {
+      const nextId = state.families.reduce((m, f) => Math.max(m, f.id), 0) + 1;
+      state.families.push({
+        id: nextId, name: "Familie " + nextId, adults: 2, children: 1,
+        cheeseFocus: 1, vegFocus: 1,
+        vegetarian: false, vegan: false, noPork: false, noFish: false, lactoseFree: false,
+        pizza: false, alpine: true, surfTurf: false, sweet: false, texMex: false,
+        favorites: "", notes: ""
+      });
+      saveAll();
+      renderFamilies();
+    }
+
+    function removeFamily(id) {
+      if (state.families.length <= 1) return;
+      state.families = state.families.filter(f => f.id !== id);
+      saveAll();
+      renderFamilies();
+    }
+
+    function updateFamily(id, key, val) {
+      const f = state.families.find(x => x.id === id);
+      if (!f) return;
+      f[key] = val;
+      saveAll();
+    }
+
+    function fmtG(g) {
+      return g >= 1000 ? (g / 1000).toFixed(2).replace(".", ",") + " kg" : Math.round(g / 10) * 10 + " g";
+    }
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function getSummary() {
+      const cf = Number(state.childFactor) || 0.6;
+      const hm = Number(state.hungerMode) || 1;
+      let adults = 0, children = 0, eff = 0;
+      let cheeseG = 0, veganCheeseG = 0, meatG = 0, fishG = 0, vegProtG = 0, vegG = 0, potG = 0;
+      let porkActive = false, vegCount = 0, veganCount = 0, noFishCount = 0, lfCount = 0;
+      let wantsPizza = 0, wantsAlpine = 0, wantsSurf = 0, wantsSweet = 0, wantsTex = 0;
+      const notes = [];
+
+      for (const f of state.families) {
+        const a = Math.max(0, Number(f.adults) || 0);
+        const c = Math.max(0, Number(f.children) || 0);
+        const p = (a + c * cf) * hm;
+        adults += a; children += c; eff += p;
+
+        if (f.vegan) {
+          veganCount += a + c;
+          veganCheeseG += p * 260 * (Number(f.cheeseFocus) || 1);
+          vegProtG += p * 140;
+        } else {
+          cheeseG += p * 285 * (Number(f.cheeseFocus) || 1);
+          if (f.vegetarian) {
+            vegCount += a + c;
+            vegProtG += p * 120;
+          } else {
+            const shareMeat = f.noFish ? 1 : 0.72;
+            meatG += p * 155 * shareMeat;
+            fishG += f.noFish ? 0 : p * 155 * (1 - shareMeat);
+            vegProtG += p * 35;
+            if (!f.noPork) porkActive = true;
+          }
+        }
+
+        vegG += p * 260 * (Number(f.vegFocus) || 1);
+        potG += p * 160;
+        if (f.noFish) noFishCount += a + c;
+        if (f.lactoseFree) lfCount += a + c;
+
+        if (f.pizza) wantsPizza++;
+        if (f.alpine) wantsAlpine++;
+        if (f.surfTurf) wantsSurf++;
+        if (f.sweet) wantsSweet++;
+        if (f.texMex) wantsTex++;
+
+        if (f.favorites) notes.push(f.name + " Favoriten: " + f.favorites);
+        if (f.notes) notes.push(f.name + " Hinweis: " + f.notes);
+      }
+
+      const totalPeople = adults + children;
+      const devices = Math.max(1, Math.ceil(totalPeople / 6));
+      return {
+        totalPeople, adults, children, eff, cheeseG, veganCheeseG, meatG, fishG, vegProtG, vegG, potG,
+        porkActive, vegCount, veganCount, noFishCount, lfCount,
+        wantsPizza, wantsAlpine, wantsSurf, wantsSweet, wantsTex, devices, notes
+      };
+    }
+
+    function regenerateList(confirmReplace) {
+      if (confirmReplace !== false && state.items.length > 0) {
+        if (!window.confirm("Bestehende Änderungen in der finalen Liste durch eine neue Berechnung ersetzen?")) return;
+      }
+      const s = getSummary();
+      const items = [];
+      let id = 1;
+      const push = (cat, name, qty) => items.push({ id: id++, cat, name, qty, done: false });
+
+      if (s.cheeseG > 10) {
+        push("Käse & Vegan", "Raclette-Käse (Natur / Pfeffer / Kräuter)", fmtG(s.cheeseG * 0.56));
+        push("Käse & Vegan", "Bergkäse / Gruyère", fmtG(s.cheeseG * 0.18));
+        push("Käse & Vegan", "Tilsiter / Appenzeller", fmtG(s.cheeseG * 0.12));
+        push("Käse & Vegan", "Brie / Camembert", fmtG(s.cheeseG * 0.08));
+        push("Käse & Vegan", "Ziegenrolle / Feta", fmtG(s.cheeseG * 0.06));
+      }
+      if (s.veganCheeseG > 10) {
+        push("Käse & Vegan", "Veganer Raclette- / Schmelzkäse", fmtG(s.veganCheeseG));
+      }
+
+      if (s.meatG > 10) {
+        push("Fleisch, Fisch & Veggie", "Rinderfilet / Hüftsteak (Streifen)", fmtG(s.meatG * 0.42));
+        push("Fleisch, Fisch & Veggie", "Hähnchen- / Putenbrust", fmtG(s.meatG * 0.36));
+        if (s.porkActive) push("Fleisch, Fisch & Veggie", "Schweinefilet / Mini-Nürnberger", fmtG(s.meatG * 0.22));
+      }
+      if (s.fishG > 10) push("Fleisch, Fisch & Veggie", "Garnelen / Lachsfilet", fmtG(s.fishG));
+      if (s.vegProtG > 10) push("Fleisch, Fisch & Veggie", "Räuchertofu / Halloumi / Veggie-Strips", fmtG(s.vegProtG));
+
+      push("Gemüse & Pilze", "Champignons (weiß & braun)", fmtG(s.vegG * 0.26));
+      push("Gemüse & Pilze", "Paprika (bunt)", fmtG(s.vegG * 0.22));
+      push("Gemüse & Pilze", "Zucchini", fmtG(s.vegG * 0.18));
+      push("Gemüse & Pilze", "Cherrytomaten", fmtG(s.vegG * 0.16));
+      push("Gemüse & Pilze", "Zwiebeln & rote Zwiebeln", fmtG(s.vegG * 0.10));
+      push("Gemüse & Pilze", "Ananas (gut abgetropft)", fmtG(s.vegG * 0.08));
+
+      if (s.wantsPizza) {
+        push("Pfännchen-Specials", "Pizzateig / Mini-Fladen", s.wantsPizza + "–" + (s.wantsPizza + 1) + " Rollen");
+        push("Pfännchen-Specials", "Tomatensauce / Pizzasoße & Oregano", s.wantsPizza + " Gläser");
+        push("Pfännchen-Specials", "Salami (optional) / Oliven / Mais", "1–2 Packungen");
+      }
+      if (s.wantsAlpine) {
+        push("Pfännchen-Specials", "Röstzwiebeln & frischer Thymian", "1–2 Packungen");
+      }
+      if (s.wantsSurf) {
+        push("Pfännchen-Specials", "Knoblauchöl & frischer Dill", "1 Set");
+      }
+      if (s.wantsSweet) {
+        push("Pfännchen-Specials", "Birnen, Walnüsse & Honig/Preiselbeeren", "1 Set");
+      }
+      if (s.wantsTex) {
+        push("Pfännchen-Specials", "Tortilla-Chips, Jalapeños & Salsa", "1–2 Packungen");
+      }
+
+      push("Beilagen & Extras", "Festkochende Drillinge (Pellkartoffeln)", fmtG(s.potG));
+      push("Beilagen & Extras", "Baguettes / Ciabatta", Math.max(2, Math.ceil(s.eff / 3.5)) + " Stück");
+      push("Beilagen & Extras", "Cornichons & Silberzwiebeln", Math.max(2, Math.ceil(s.totalPeople / 5)) + " Gläser");
+      push("Beilagen & Extras", "Dips (Kräuterquark, Sour Cream, Aioli)", Math.max(3, Math.ceil(s.totalPeople / 3)) + " Schalen");
+
+      state.items = items;
+      state.nextItemId = id;
+      saveAll();
+      renderEditableList();
+    }
+
+    function updateItem(id, key, val) {
+      const it = state.items.find(x => x.id === id);
+      if (!it) return;
+      it[key] = val;
+      saveAll();
+      if (key === "done") renderEditableList();
+    }
+
+    function deleteItem(id) {
+      state.items = state.items.filter(x => x.id !== id);
+      saveAll();
+      renderEditableList();
+    }
+
+    function addCustomItem() {
+      const nameEl = document.getElementById("newItemName");
+      const catEl = document.getElementById("newItemCat");
+      const qtyEl = document.getElementById("newItemQty");
+      const name = nameEl.value.trim();
+      if (!name) return;
+      state.items.push({
+        id: state.nextItemId++,
+        cat: catEl.value,
+        name,
+        qty: qtyEl.value.trim() || "1x",
+        done: false
+      });
+      nameEl.value = "";
+      qtyEl.value = "";
+      saveAll();
+      renderEditableList();
+    }
+
+    function renderKpis() {
+      const s = getSummary();
+      document.getElementById("kpis").innerHTML = `
+        <div class="kpi"><div class="label">Personen</div><div class="val">${s.totalPeople} (${s.adults}E/${s.children}K)</div></div>
+        <div class="kpi"><div class="label">Käse gesamt</div><div class="val">${fmtG(s.cheeseG + s.veganCheeseG)}</div></div>
+        <div class="kpi"><div class="label">Fleisch &amp; Fisch</div><div class="val">${fmtG(s.meatG + s.fishG)}</div></div>
+        <div class="kpi"><div class="label">Geräte</div><div class="val">${s.devices}×</div></div>
+      `;
+    }
+
+    function renderFamilies() {
+      document.getElementById("childFactor").value = state.childFactor;
+      document.getElementById("hungerMode").value = state.hungerMode;
+      document.getElementById("families").innerHTML = state.families.map(f => `
+        <div class="family-card">
+          <div class="family-head">
+            <input type="text" value="${esc(f.name)}" oninput="updateFamily(${f.id},'name',this.value)" />
+            ${state.families.length > 1 ? `<button type="button" class="danger small" onclick="removeFamily(${f.id})">✕</button>` : ""}
+          </div>
+          <div class="row">
+            <label>Erwachsene <input type="number" min="0" value="${f.adults}" oninput="updateFamily(${f.id},'adults',this.value)" /></label>
+            <label>Kinder <input type="number" min="0" value="${f.children}" oninput="updateFamily(${f.id},'children',this.value)" /></label>
+            <label>Käse-Fokus
+              <select onchange="updateFamily(${f.id},'cheeseFocus',this.value)">
+                <option value="0.8" ${f.cheeseFocus == 0.8 ? "selected" : ""}>Etwas weniger</option>
+                <option value="1" ${f.cheeseFocus == 1 ? "selected" : ""}>Normal</option>
+                <option value="1.25" ${f.cheeseFocus == 1.25 ? "selected" : ""}>Mehr Käse</option>
+              </select>
+            </label>
+            <label>Gemüse-Fokus
+              <select onchange="updateFamily(${f.id},'vegFocus',this.value)">
+                <option value="0.8" ${f.vegFocus == 0.8 ? "selected" : ""}>Etwas weniger</option>
+                <option value="1" ${f.vegFocus == 1 ? "selected" : ""}>Normal</option>
+                <option value="1.25" ${f.vegFocus == 1.25 ? "selected" : ""}>Viel Gemüse</option>
+              </select>
+            </label>
+          </div>
+          <div class="group-title">Ernährung</div>
+          <div class="checks">
+            <label><input type="checkbox" ${f.vegetarian ? "checked" : ""} onchange="updateFamily(${f.id},'vegetarian',this.checked)" /> Vegetarisch</label>
+            <label><input type="checkbox" ${f.vegan ? "checked" : ""} onchange="updateFamily(${f.id},'vegan',this.checked)" /> Vegan</label>
+            <label><input type="checkbox" ${f.noPork ? "checked" : ""} onchange="updateFamily(${f.id},'noPork',this.checked)" /> Kein Schwein</label>
+            <label><input type="checkbox" ${f.noFish ? "checked" : ""} onchange="updateFamily(${f.id},'noFish',this.checked)" /> Kein Fisch</label>
+            <label><input type="checkbox" ${f.lactoseFree ? "checked" : ""} onchange="updateFamily(${f.id},'lactoseFree',this.checked)" /> Laktosefrei</label>
+          </div>
+          <div class="group-title">Pfännchen-Wünsche (Abfrage)</div>
+          <div class="checks">
+            <label><input type="checkbox" ${f.pizza ? "checked" : ""} onchange="updateFamily(${f.id},'pizza',this.checked)" /> Pizza-Pfännchen</label>
+            <label><input type="checkbox" ${f.alpine ? "checked" : ""} onchange="updateFamily(${f.id},'alpine',this.checked)" /> Alpen-Klassiker</label>
+            <label><input type="checkbox" ${f.surfTurf ? "checked" : ""} onchange="updateFamily(${f.id},'surfTurf',this.checked)" /> Surf &amp; Turf</label>
+            <label><input type="checkbox" ${f.sweet ? "checked" : ""} onchange="updateFamily(${f.id},'sweet',this.checked)" /> Süß-Herzhaft</label>
+            <label><input type="checkbox" ${f.texMex ? "checked" : ""} onchange="updateFamily(${f.id},'texMex',this.checked)" /> Tex-Mex / Nachos</label>
+          </div>
+          <div class="row">
+            <label>Lieblingszutaten <input type="text" value="${esc(f.favorites)}" oninput="updateFamily(${f.id},'favorites',this.value)" /></label>
+            <label>Allergien / Hinweise <input type="text" value="${esc(f.notes)}" oninput="updateFamily(${f.id},'notes',this.value)" /></label>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderEditableList() {
+      const cats = [...new Set(state.items.map(i => i.cat))];
+      const container = document.getElementById("editableList");
+      container.innerHTML = cats.map(cat => {
+        const list = state.items.filter(i => i.cat === cat);
+        return `
+          <div class="cat-block">
+            <div class="cat-head"><span class="cat-title">${esc(cat)}</span></div>
+            ${list.map(it => `
+              <div class="item-row ${it.done ? "done" : ""}">
+                <input type="checkbox" ${it.done ? "checked" : ""} onchange="updateItem(${it.id},'done',this.checked)" />
+                <input type="text" value="${esc(it.name)}" oninput="updateItem(${it.id},'name',this.value)" />
+                <input type="text" value="${esc(it.qty)}" oninput="updateItem(${it.id},'qty',this.value)" />
+                <button type="button" class="danger small del-btn" onclick="deleteItem(${it.id})">✕</button>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }).join("");
+
+      const s = getSummary();
+      const flags = [];
+      if (s.veganCount) flags.push(s.veganCount + "× vegan");
+      if (s.vegCount) flags.push(s.vegCount + "× vegetarisch");
+      if (s.noFishCount) flags.push(s.noFishCount + "× ohne Fisch");
+      if (s.lfCount) flags.push(s.lfCount + "× laktosefrei");
+      const all = flags.concat(s.notes);
+      document.getElementById("specialNotes").innerHTML = all.length
+        ? "<strong>Hinweise aus der Abfrage:</strong><br>" + all.map(esc).join("<br>")
+        : "";
+    }
+
+    function render() {
+      renderKpis();
+      renderFamilies();
+      if (state.items.length > 0) renderEditableList();
+    }
+
+    function copyList() {
+      if (state.items.length === 0) regenerateList(false);
+      const s = getSummary();
+      const lines = ["Silvester-Raclette Einkaufsliste (" + s.totalPeople + " Personen, " + s.devices + " Geräte)"];
+      const cats = [...new Set(state.items.map(i => i.cat))];
+      for (const c of cats) {
+        lines.push("", c + ":");
+        for (const it of state.items.filter(x => x.cat === c)) {
+          lines.push((it.done ? "[x] " : "[ ] ") + it.name + ": " + it.qty);
+        }
+      }
+      if (s.notes.length) lines.push("", "Hinweise:", ...s.notes);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lines.join("\n")).catch(function () {});
+      }
+      alert("Liste kopiert.");
+    }
+
+    render();
+  </script>
+</body>
+</html>
